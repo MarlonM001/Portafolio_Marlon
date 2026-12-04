@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Actividad en 3D — Marlon Monsalve</title>
+    <meta name="description" content="Las contribuciones de Marlon Monsalve en GitHub como una ciudad 3D interactiva: gírala, acércala y explora cada día.">
+    <meta name="theme-color" content="#04050c">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Space+Grotesk:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+        }
+    }
+    </script>
+
+    <style>
+        :root{
+            --bg: #04050c;
+            --ink: #f4f6fb;
+            --ink-2: rgba(244,246,251,0.74);
+            --ink-3: rgba(244,246,251,0.46);
+            --line: rgba(255,255,255,0.12);
+            --glass: rgba(8,12,26,0.72);
+            --accent: #38bdf8;
+            --accent-rgb: 56,189,248;
+            --display: "Orbitron", "Segoe UI", sans-serif;
+            --body: "Space Grotesk", "Segoe UI", sans-serif;
+            --mono: "JetBrains Mono", Consolas, monospace;
+            color-scheme: dark;
+        }
+        *{ margin: 0; padding: 0; box-sizing: border-box; }
+        html, body{ height: 100%; overflow: hidden; }
+        body{ font-family: var(--body); background: var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+        button{ font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+        a{ color: inherit; }
+        :focus-visible{ outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+
+        #scene{ position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+        .top{
+            position: fixed; z-index: 5; top: 0; left: 0; right: 0;
+            display: flex; align-items: center; gap: 16px;
+            padding: 18px 26px;
+            background: linear-gradient(180deg, rgba(4,5,12,0.8), rgba(4,5,12,0));
+            pointer-events: none;
+        }
+        .top > *{ pointer-events: auto; }
+        .back{
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 9px 16px; border-radius: 999px;
+            border: 1px solid rgba(var(--accent-rgb),0.35);
+            background: rgba(var(--accent-rgb),0.08);
+            font-family: var(--mono); font-size: 11.5px; letter-spacing: 1.5px; text-transform: uppercase;
+            text-decoration: none;
+        }
+        .back:hover{ background: rgba(var(--accent-rgb),0.2); }
+        .years{ margin-left: auto; display: flex; gap: 6px; }
+        .years button{
+            font-family: var(--mono); font-size: 11px; letter-spacing: 1px;
+            padding: 8px 12px; border-radius: 999px; border: 1px solid var(--line);
+            color: var(--ink-3); background: rgba(8,12,26,0.6);
+        }
+        .years button[aria-pressed="true"]{ color: var(--bg); background: var(--accent); border-color: var(--accent); }
+
+        .panel{
+            position: fixed; z-index: 5; left: 26px; top: 84px;
+            width: min(340px, calc(100vw - 52px));
+            padding: 22px 22px 20px;
+            border-radius: 18px; border: 1px solid var(--line);
+            background: var(--glass);
+            backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+            box-shadow: 0 30px 80px rgba(0,0,0,0.45);
+        }
+        .eyebrow{ font-family: var(--mono); font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--accent); }
+        h1{ font-family: var(--display); font-weight: 900; font-size: 26px; line-height: 1.15; margin: 8px 0 6px; }
+        h1 em{ font-style: normal; color: var(--accent); }
+        .sub{ font-size: 13.5px; color: var(--ink-2); line-height: 1.5; }
+        .stats{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+        .stat{ padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: rgba(255,255,255,0.04); }
+        .stat b{ display: block; font-family: var(--display); font-size: 20px; }
+        .stat span{ font-size: 11.5px; color: var(--ink-3); }
+        .stat.wide{ grid-column: span 2; }
+        .legend{ display: flex; align-items: center; gap: 6px; margin-top: 14px; font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+        .legend i{ width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+        .status{ margin-top: 10px; font-size: 11px; color: var(--ink-3); font-family: var(--mono); min-height: 1em; }
+
+        .tools{
+            position: fixed; z-index: 5; right: 26px; bottom: 26px;
+            display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end;
+        }
+        .tools button{
+            display: inline-flex; align-items: center; gap: 8px;
+            padding: 10px 14px; border-radius: 999px;
+            border: 1px solid var(--line); background: rgba(8,12,26,0.72);
+            backdrop-filter: blur(8px);
+            font-size: 13px; color: var(--ink-2);
+        }
+        .tools button:hover{ color: var(--ink); border-color: rgba(var(--accent-rgb),0.5); }
+        .tools button[aria-pressed="true"]{ color: var(--ink); border-color: var(--accent); background: rgba(var(--accent-rgb),0.15); }
+        .tools svg{ width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+        .hint{
+            position: fixed; z-index: 4; left: 50%; bottom: 86px; transform: translateX(-50%);
+            font-family: var(--mono); font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: var(--ink-3);
+            pointer-events: none; transition: opacity .6s ease; white-space: nowrap;
+        }
+
+        .tip{
+            position: fixed; z-index: 6; pointer-events: none;
+            padding: 8px 12px; border-radius: 10px;
+            background: rgba(8,12,26,0.92); border: 1px solid rgba(var(--accent-rgb),0.45);
+            font-size: 13px; white-space: nowrap;
+            transform: translate(-50%, calc(-100% - 14px));
+            opacity: 0; transition: opacity .15s ease;
+        }
+        .tip b{ font-family: var(--display); color: var(--accent); }
+        .tip small{ display: block; color: var(--ink-3); font-family: var(--mono); font-size: 10.5px; margin-top: 2px; }
+
+        @media (max-width: 720px){
+            .panel{ top: auto; bottom: 84px; left: 12px; right: 12px; width: auto; padding: 16px; }
+            h1{ font-size: 20px; }
+            .sub{ display: none; }
+            .stats{ grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+            .stat{ padding: 8px; } .stat b{ font-size: 16px; } .stat span{ font-size: 10px; }
+            .stat.wide{ grid-column: auto; }
+            .legend, .hint{ display: none; }
+            .tools{ left: 12px; right: 12px; bottom: 16px; justify-content: center; }
+            .tools button span{ display: none; }
+            .top{ padding: 14px 12px; }
+            .back span{ display: none; }
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="scene" aria-label="Ciudad 3D de las contribuciones de Marlon Monsalve en GitHub. Arrastra para girarla." role="img"></canvas>
+
+<header class="top">
+    <a class="back" href="index.html" aria-label="Volver al portafolio">← <span>Portafolio</span></a>
+    <div class="years" id="years" role="group" aria-label="Periodo"></div>
+</header>
+
+<section class="panel" aria-labelledby="titulo">
+    <p class="eyebrow">GitHub · MarlonM001</p>
+    <h1 id="titulo">Mi actividad <em>en 3D</em></h1>
+    <p class="sub">Cada torre es un día. Entre más alta y brillante, más contribuciones hice ese día.</p>
+    <div class="stats">
+        <div class="stat"><b id="s-total">—</b><span>contribuciones</span></div>
+        <div class="stat"><b id="s-days">—</b><span>días activos</span></div>
+        <div class="stat"><b id="s-best">—</b><span>mejor día</span></div>
+        <div class="stat"><b id="s-streak">—</b><span>racha máxima</span></div>
+    </div>
+    <div class="legend" aria-hidden="true">Menos <i style="background:#101a33"></i><i style="background:#0e4a7a"></i><i style="background:#1688c9"></i><i style="background:#38bdf8"></i><i style="background:#d6f3ff"></i> Más</div>
+    <p class="status" id="status"></p>
+</section>
+
+<div class="tools">
+    <button type="button" id="b-rotate" aria-pressed="true">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><span>Girar solo</span>
+    </button>
+    <button type="button" id="b-top">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg><span>Vista desde arriba</span>
+    </button>
+    <button type="button" id="b-reset">
+        <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg><span>Reiniciar vista</span>
+    </button>
+</div>
+
+<p class="hint" id="hint">Arrastra para girar · rueda para acercar · clic derecho para mover</p>
+<div class="tip" id="tip" role="status"></div>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const USER = "MarlonM001";
+const API = (y) => `https://github-contributions-api.jogruber.de/v4/${USER}?y=${y}`;
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* Copia de respaldo (3 dic 2026) por si la API no responde */
+const SNAPSHOT = "2026-02-11:3,2026-05-03:21,2026-05-04:5,2026-05-20:7,2026-05-21:4,2026-06-09:3,2026-06-10:2,2026-06-22:1,2026-06-25:2,2026-07-17:2,2026-07-18:1,2026-07-19:3,2026-07-20:4,2026-07-27:8,2026-08-27:7,2026-09-11:9,2026-09-14:2,2026-09-15:17,2026-09-16:1,2026-11-10:4,2026-11-13:2,2026-11-27:7,2026-12-03:2";
+
+const $ = (s) => document.querySelector(s);
+const fmtDate = new Intl.DateTimeFormat("es-CO", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const MONTHS = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
+const DAYS = ["DOM", "LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB"];
+
+/* ---------- Escena ---------- */
+const canvas = $("#scene");
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x04050c, innerWidth < 720 ? 0.005 : 0.009);
+const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 500);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.06;
+controls.minDistance = 14;
+controls.maxDistance = 140;
+controls.maxPolarAngle = Math.PI * 0.49;
+controls.autoRotate = !REDUCED;
+controls.autoRotateSpeed = 0.6;
+
+const HOME = { pos: new THREE.Vector3(-40, 34, 58), target: new THREE.Vector3(4, 0, 0) };
+const TOP = { pos: new THREE.Vector3(0.01, 70, 0.01), target: new THREE.Vector3(0, 0, 0) };
+camera.position.copy(HOME.pos);
+controls.target.copy(HOME.target);
+
+/* Luces */
+scene.add(new THREE.HemisphereLight(0x9cc8ff, 0x0b0f20, 0.6));
+const key = new THREE.DirectionalLight(0xffffff, 1.6);
+key.position.set(-20, 40, 25);
+key.castShadow = true;
+key.shadow.mapSize.set(2048, 2048);
+Object.assign(key.shadow.camera, { left: -45, right: 45, top: 25, bottom: -25, near: 1, far: 120 });
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x38bdf8, 0.9);
+rim.position.set(25, 12, -30);
+scene.add(rim);
+
+/* Estrellas de fondo */
+{
+  const n = 1800, pos = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    const v = new THREE.Vector3().randomDirection().multiplyScalar(160 + Math.random() * 140);
+    v.y = Math.abs(v.y) * 0.9 - 10;
+    pos.set([v.x, v.y, v.z], i * 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfe6ff, size: 0.7, sizeAttenuation: true, transparent: true, opacity: 0.8, fog: false })));
+}
+
+/* ---------- Ciudad ---------- */
+const CELL = 1;
+const GAP = 0.18;
+const city = new THREE.Group();
+scene.add(city);
+
+const PALETTE = [0x101a33, 0x0e4a7a, 0x1688c9, 0x38bdf8, 0xd6f3ff].map((c) => new THREE.Color(c));
+
+function textTexture(lines, { w = 1024, h = 128, size = 64, color = "#f4f6fb", font = "Orbitron", weight = 900, align = "left" } = {}) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = color;
+  g.font = `${weight} ${size}px "${font}", sans-serif`;
+  g.textBaseline = "middle";
+  g.textAlign = align;
+  const x = align === "center" ? w / 2 : align === "right" ? w - 10 : 10;
+  [].concat(lines).forEach((l, i, a) => g.fillText(l, x, h / 2 + (i - (a.length - 1) / 2) * size * 1.15));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+function label(tex, w, h) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+  return m;
+}
+
+let bars = null;
+let glowTops = null;
+let days = [];
+let weeks = 0;
+
+function build(data) {
+  city.clear();
+  days = data;
+  const first = new Date(data[0].date + "T00:00:00Z");
+  const offset = first.getUTCDay();
+  weeks = Math.ceil((data.length + offset) / 7);
+  const W = weeks * (CELL + GAP);
+  const D = 7 * (CELL + GAP);
+  const max = Math.max(1, ...data.map((d) => d.count));
+
+  /* Base de vidrio oscuro con borde celeste */
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(W + 3, 0.8, D + 3.4),
+    new THREE.MeshStandardMaterial({ color: 0x0a1022, roughness: 0.35, metalness: 0.6 })
+  );
+  base.position.y = -0.4;
+  base.receiveShadow = true;
+  city.add(base);
+  const edge = new THREE.LineSegments(
+    new THREE.EdgesGeometry(base.geometry),
+    new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55 })
+  );
+  edge.position.copy(base.position);
+  city.add(edge);
+
+  /* Nombre grabado en el frente de la base */
+  const total = data.reduce((s, d) => s + d.count, 0);
+  const plate = label(textTexture(`MARLONM001 · ${total} CONTRIBUCIONES`, { w: 2048, h: 96, size: 60, color: "#9fdcff", align: "center" }), 13.6, 0.64);
+  plate.position.set(0, -0.4, D / 2 + 1.71);
+  city.add(plate);
+
+  /* Torres (una por día) */
+  const geo = new THREE.BoxGeometry(CELL, 1, CELL);
+  geo.translate(0, 0.5, 0);
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.25, emissive: 0x38bdf8, emissiveIntensity: 0 });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float aGlow;\nvarying float vGlow;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvGlow = aGlow;");
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vGlow;")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance = diffuseColor.rgb * vGlow;");
+  };
+  bars = new THREE.InstancedMesh(geo, mat, data.length);
+  bars.castShadow = true;
+  bars.receiveShadow = true;
+  const glow = new Float32Array(data.length);
+  const m4 = new THREE.Matrix4();
+  const col = new THREE.Color();
+  data.forEach((d, i) => {
+    const idx = i + offset;
+    const wk = Math.floor(idx / 7);
+    const dow = idx % 7;
+    const x = wk * (CELL + GAP) - W / 2 + CELL / 2;
+    const z = dow * (CELL + GAP) - D / 2 + CELL / 2;
+    const h = d.count ? 0.6 + (d.count / max) * 11 : 0.18;
+    d.x = x; d.z = z; d.h = h;
+    m4.compose(new THREE.Vector3(x, 0, z), new THREE.Quaternion(), new THREE.Vector3(1, REDUCED ? h : 0.001, 1));
+    bars.setMatrixAt(i, m4);
+    const lvl = d.count ? Math.min(4, Math.max(1, d.level || Math.ceil((d.count / max) * 4))) : 0;
+    d.lvl = lvl;
+    bars.setColorAt(i, col.copy(PALETTE[lvl]));
+    glow[i] = lvl ? 0.15 + lvl * 0.18 : 0;
+  });
+  geo.setAttribute("aGlow", new THREE.InstancedBufferAttribute(glow, 1));
+  city.add(bars);
+
+  /* Destello sobre los días más intensos */
+  const spriteTex = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d"); const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, "rgba(255,255,255,1)"); r.addColorStop(0.3, "rgba(160,225,255,0.6)"); r.addColorStop(1, "rgba(56,189,248,0)");
+    g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    return new THREE.CanvasTexture(c);
+  })();
+  glowTops = [];
+  data.filter((d) => d.count >= Math.max(5, max * 0.4)).forEach((d) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: spriteTex, color: 0x9fdcff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    s.scale.setScalar(2.4);
+    s.position.set(d.x, d.h + 0.3, d.z);
+    s.userData.day = d;
+    s.material.opacity = 0;
+    city.add(s);
+    glowTops.push(s);
+  });
+
+  /* Meses al frente y días al costado */
+  let lastMonth = -1;
+  data.forEach((d, i) => {
+    const dt = new Date(d.date + "T00:00:00Z");
+    const m = dt.getUTCMonth();
+    if (m !== lastMonth && dt.getUTCDate() <= 7) {
+      lastMonth = m;
+      const l = label(textTexture(MONTHS[m], { w: 256, h: 96, size: 56, color: "#7f93b8", font: "JetBrains Mono", weight: 500 }), 2.4, 0.9);
+      l.rotation.x = -Math.PI / 2;
+      l.position.set(d.x + 0.6, 0.02, D / 2 + 0.95);
+      city.add(l);
+    }
+  });
+  [1, 3, 5].forEach((dow) => {
+    const l = label(textTexture(DAYS[dow], { w: 256, h: 96, size: 56, color: "#7f93b8", font: "JetBrains Mono", weight: 500, align: "right" }), 2.2, 0.82);
+    l.rotation.x = -Math.PI / 2;
+    l.position.set(-W / 2 - 1.05, 0.02, dow * (CELL + GAP) - D / 2 + CELL / 2);
+    city.add(l);
+  });
+
+  growStart = performance.now();
+  stats(data);
+}
+
+/* Animación de crecimiento al cargar */
+let growStart = 0;
+const GROW_MS = 1800;
+function grow(now) {
+  if (!bars || REDUCED) return;
+  const t = (now - growStart) / GROW_MS;
+  if (t > 1.3) return;
+  const m4 = new THREE.Matrix4();
+  days.forEach((d, i) => {
+    const local = Math.min(1, Math.max(0, t * 1.3 - (d.x / (weeks * (CELL + GAP)) + 0.5) * 0.3));
+    const e = 1 - Math.pow(1 - local, 3);
+    m4.compose(new THREE.Vector3(d.x, 0, d.z), new THREE.Quaternion(), new THREE.Vector3(1, Math.max(0.001, d.h * e), 1));
+    bars.setMatrixAt(i, m4);
+  });
+  bars.instanceMatrix.needsUpdate = true;
+  glowTops.forEach((s) => (s.material.opacity = Math.max(0, Math.min(1, (t - 0.8) * 3)) * 0.9));
+}
+
+/* ---------- Estadísticas ---------- */
+function stats(data) {
+  const total = data.reduce((s, d) => s + d.count, 0);
+  const active = data.filter((d) => d.count > 0).length;
+  const best = data.reduce((a, d) => (d.count > a.count ? d : a), data[0]);
+  let streak = 0, cur = 0;
+  data.forEach((d) => { cur = d.count ? cur + 1 : 0; streak = Math.max(streak, cur); });
+  $("#s-total").textContent = total.toLocaleString("es-CO");
+  $("#s-days").textContent = active;
+  $("#s-best").textContent = best.count;
+  $("#s-best").parentElement.title = fmtDate.format(new Date(best.date + "T00:00:00Z"));
+  $("#s-streak").textContent = `${streak} ${streak === 1 ? "día" : "días"}`;
+}
+
+/* ---------- Datos ---------- */
+function fromSnapshot() {
+  const map = Object.fromEntries(SNAPSHOT.split(",").map((p) => p.split(":")).map(([d, c]) => [d, +c]));
+  const end = new Date(Date.UTC(2026, 11, 3));
+  const start = new Date(end); start.setUTCDate(start.getUTCDate() - 364);
+  const out = [];
+  for (let d = new Date(start); d <= end; d.setUTCDate(d.getUTCDate() + 1)) {
+    const k = d.toISOString().slice(0, 10);
+    out.push({ date: k, count: map[k] || 0, level: 0 });
+  }
+  return out;
+}
+
+async function load(year) {
+  const status = $("#status");
+  status.textContent = "Cargando contribuciones…";
+  try {
+    const r = await fetch(API(year));
+    if (!r.ok) throw new Error(r.status);
+    const json = await r.json();
+    const today = new Date().toISOString().slice(0, 10);
+    const data = json.contributions.filter((d) => d.date <= today);
+    if (!data.length) throw new Error("vacío");
+    build(data);
+    status.textContent = `Datos en vivo de GitHub · ${year === "last" ? "últimos 12 meses" : year}`;
+  } catch (e) {
+    build(fromSnapshot());
+    status.textContent = "Sin conexión con GitHub: mostrando copia del 3 de diciembre de 2026";
+  }
+}
+
+/* Selector de periodo */
+const thisYear = new Date().getFullYear();
+const PERIODS = [["last", "Último año"], [String(thisYear), String(thisYear)], [String(thisYear - 1), String(thisYear - 1)]];
+$("#years").innerHTML = PERIODS.map(([v, l], i) => `<button type="button" data-y="${v}" aria-pressed="${i === 0}">${l}</button>`).join("");
+$("#years").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-y]");
+  if (!b) return;
+  document.querySelectorAll("#years button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  load(b.dataset.y);
+});
+
+/* ---------- Controles ---------- */
+let fly = null;
+function flyTo(view) {
+  fly = { from: camera.position.clone(), to: view.pos.clone(), tFrom: controls.target.clone(), tTo: view.target.clone(), t0: performance.now() };
+}
+const rotateBtn = $("#b-rotate");
+rotateBtn.setAttribute("aria-pressed", String(controls.autoRotate));
+rotateBtn.addEventListener("click", () => {
+  controls.autoRotate = !controls.autoRotate;
+  rotateBtn.setAttribute("aria-pressed", String(controls.autoRotate));
+});
+$("#b-top").addEventListener("click", () => flyTo(TOP));
+$("#b-reset").addEventListener("click", () => flyTo(HOME));
+controls.addEventListener("start", () => {
+  fly = null;
+  $("#hint").style.opacity = "0";
+});
+
+/* Información al pasar el mouse por una torre */
+const ray = new THREE.Raycaster();
+const ptr = new THREE.Vector2(9, 9);
+const tip = $("#tip");
+let ptrPx = { x: 0, y: 0 };
+let hoverId = -1;
+canvas.addEventListener("pointermove", (e) => {
+  ptr.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ptrPx = { x: e.clientX, y: e.clientY };
+});
+canvas.addEventListener("pointerleave", () => ptr.set(9, 9));
+
+function hover() {
+  if (!bars) return;
+  ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObject(bars, false)[0];
+  const id = hit ? hit.instanceId : -1;
+  if (id !== hoverId) {
+    if (hoverId >= 0) bars.setColorAt(hoverId, PALETTE[days[hoverId].lvl]);
+    hoverId = id;
+    if (id >= 0) bars.setColorAt(id, new THREE.Color(0xffffff));
+    bars.instanceColor.needsUpdate = true;
+  }
+  if (id >= 0) {
+    const d = days[id];
+    tip.innerHTML = `<b>${d.count}</b> ${d.count === 1 ? "contribución" : "contribuciones"}<small>${fmtDate.format(new Date(d.date + "T00:00:00Z"))}</small>`;
+    tip.style.left = ptrPx.x + "px";
+    tip.style.top = ptrPx.y + "px";
+    tip.style.opacity = "1";
+    canvas.style.cursor = "pointer";
+  } else {
+    tip.style.opacity = "0";
+    canvas.style.cursor = "grab";
+  }
+}
+
+/* ---------- Bucle ---------- */
+function frame(now) {
+  if (fly) {
+    const k = Math.min(1, (now - fly.t0) / 1100);
+    const e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    camera.position.lerpVectors(fly.from, fly.to, e);
+    controls.target.lerpVectors(fly.tFrom, fly.tTo, e);
+    if (k >= 1) fly = null;
+  }
+  controls.update();
+  grow(now);
+  hover();
+  glowTops?.forEach((s, i) => { if (!REDUCED) s.scale.setScalar(2.2 + Math.sin(now * 0.003 + i) * 0.35); });
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (innerWidth < 720) HOME.pos.set(-30, 70, 86);
+});
+if (innerWidth < 720) { HOME.pos.set(-30, 70, 86); HOME.target.set(2, 0, 0); camera.fov = 52; camera.updateProjectionMatrix(); camera.position.copy(HOME.pos); controls.target.copy(HOME.target); }
+
+const fontsReady = document.fonts ? Promise.race([document.fonts.load('900 40px "Orbitron"'), new Promise((r) => setTimeout(r, 2000))]) : Promise.resolve();
+fontsReady.then(() => load("last"));
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

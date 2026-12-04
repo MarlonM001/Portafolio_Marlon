@@ -236,6 +236,9 @@ const SECTION_HTML = {
         (t, i) => `<button type="button" role="tab" data-tab="${t.id}" aria-selected="${i === 0}">${t.label}</button>`
       ).join("")}</div>
       <div class="cards" id="tab-cards" role="tabpanel">${TABS[0] ? tabCards(TABS[0]) : ""}</div>
+      <div class="end-actions">
+        <a class="btn btn-ghost" href="actividad-3d.html"><i class="fa-solid fa-cube"></i> Mi actividad en GitHub en 3D</a>
+      </div>
     </section>`,
   contacto: `
     <section class="section panel pos-left" data-id="contacto" aria-labelledby="h-con">
@@ -1141,7 +1144,9 @@ if (form) {
         headers: { Accept: "application/json" },
         body: new FormData(form),
       });
-      if (!r.ok) throw new Error();
+      const res = await r.json().catch(() => ({}));
+      /* FormSubmit responde 200 aunque el formulario aún no esté activado: hay que revisar "success" */
+      if (!r.ok || String(res.success) !== "true") throw new Error(res.message || "");
       status.textContent = "¡Mensaje enviado! Te responderé pronto.";
       status.className = "form-status success";
       form.reset();
