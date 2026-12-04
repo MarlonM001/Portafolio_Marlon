@@ -819,16 +819,17 @@ a{ color: inherit; }
     .hud{ right: 8px; }
     .social-rail{ display: none; }
 
+    /* deja libre la columna de rombos de la derecha */
     .pos-left, .pos-right{
         left: 12px;
-        right: 12px;
+        right: 34px;
         top: auto;
         bottom: 14px;
         width: auto;
     }
 
-    .panel{ max-height: 52vh; padding: 20px 18px; }
-    .pos-top-left{ left: 16px; right: 16px; top: 84px; width: auto; }
+    .panel{ max-height: 52vh; max-height: 52dvh; padding: 20px 18px; }
+    .pos-top-left{ left: 16px; right: 34px; top: 84px; width: auto; }
     .project-list{ max-height: 30vh; overflow-y: auto; }
 
     .hero{ top: 13vh; }
