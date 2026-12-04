@@ -595,7 +595,7 @@ const nova = (() => {
   scene.add(g);
 
   /* trozos de la superficie */
-  const N = 240;
+  const N = isMobile() ? 140 : 240;
   const chunks = new THREE.InstancedMesh(
     new THREE.IcosahedronGeometry(1, 0),
     new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }),
@@ -618,7 +618,7 @@ const nova = (() => {
   g.add(chunks);
 
   /* gas incandescente */
-  const P = 3200;
+  const P = isMobile() ? 1600 : 3200; /* menos partículas en celular */
   const pPos = new Float32Array(P * 3);
   const pDir = [];
   const pSpd = new Float32Array(P);

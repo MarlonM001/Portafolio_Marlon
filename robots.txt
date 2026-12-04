@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://portafolio-marlon-eosin.vercel.app/sitemap.xml

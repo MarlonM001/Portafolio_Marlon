@@ -328,7 +328,7 @@ body.warping .frame{
 .title{
     font-family: var(--display);
     font-weight: 900;
-    font-size: clamp(40px, 6.6vw, 92px);
+    font-size: clamp(36px, min(6.6vw, 10vh), 92px); /* también se ajusta en pantallas bajas */
     line-height: 1.02;
     letter-spacing: 1px;
     text-transform: uppercase;
@@ -682,6 +682,11 @@ body.warping #warp{ opacity: 1; }
     .progress .label{ display: none; }
 
     .scroll-hint{ display: none; }
+}
+
+@media (max-height: 760px) and (min-width: 701px){
+    .hero-copy{ bottom: 40px; }
+    .lead{ font-size: 14px; margin-bottom: 14px; }
 }
 
 @media (max-height: 620px) and (min-width: 701px){
