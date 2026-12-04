@@ -531,17 +531,256 @@ const ringedGlow = glow(0x38bdf8, POS.ringed.r * 3.2, 0.35);
 ringedGlow.position.copy(POS.ringed.p);
 scene.add(ringedGlow);
 
-/* --- El Sol --- */
-const sun = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ map: tex("assets/textures/sun.jpg"), color: 0xffd7a0 }));
+/* --- El Sol (con grietas que se abren cuando explota) --- */
+const NOISE_GLSL = `
+  float h3(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+  float n3(vec3 x){
+    vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+               mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+  }
+  float fbm(vec3 p){ float a = 0.5, v = 0.0; for (int i = 0; i < 4; i++){ v += a * n3(p); p *= 2.03; a *= 0.5; } return v; }`;
+const sunMat = new THREE.ShaderMaterial({
+  uniforms: {
+    map: { value: tex("assets/textures/sun.jpg") },
+    uCrack: { value: 0 },
+    uHeat: { value: 0 },
+    uFade: { value: 1 },
+  },
+  transparent: true,
+  vertexShader: `
+    varying vec2 vUv; varying vec3 vP;
+    void main(){ vUv = uv; vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: `
+    uniform sampler2D map; uniform float uCrack; uniform float uHeat; uniform float uFade;
+    varying vec2 vUv; varying vec3 vP;
+    ${NOISE_GLSL}
+    void main(){
+      vec3 col = texture2D(map, vUv).rgb * vec3(1.0, 0.84, 0.63) * (1.0 + uHeat * 0.45);
+      /* líneas de fractura: crestas del ruido, se ensanchan con uCrack */
+      float r = abs(fbm(vP * 2.6) - 0.5) * 2.0;
+      float w = uCrack * 0.55;
+      if (uCrack > 0.0 && r < w - 0.07) discard;          /* huecos: el Sol se va rompiendo */
+      float edge = 1.0 - smoothstep(0.0, 0.07, r - (w - 0.07));
+      vec3 lava = mix(vec3(1.0, 0.5, 0.12), vec3(1.0, 0.82, 0.4), uHeat);
+      col = mix(col, lava * 1.25, edge * step(0.001, uCrack));
+      gl_FragColor = vec4(col, uFade);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const sun = new THREE.Mesh(sphere, sunMat);
 sun.position.copy(POS.sun.p);
 sun.scale.setScalar(POS.sun.r);
 scene.add(sun);
 spinners.push([sun, 0.01]);
+/* núcleo incandescente que se ve por las grietas */
+const sunCore = new THREE.Mesh(sphere, new THREE.MeshBasicMaterial({ color: 0xffc46b, transparent: true }));
+sunCore.position.copy(POS.sun.p);
+sunCore.scale.setScalar(POS.sun.r * 0.9);
+sunCore.visible = false;
+scene.add(sunCore);
 const sunGlowA = glow(0xffa53a, POS.sun.r * 3.4, 0.9);
 const sunGlowB = glow(0xff6a1a, POS.sun.r * 6.5, 0.45);
 sunGlowA.position.copy(POS.sun.p);
 sunGlowB.position.copy(POS.sun.p);
 scene.add(sunGlowA, sunGlowB);
+
+/* --- Supernova: piezas, gas, onda expansiva y remanente --- */
+const nova = (() => {
+  const R = POS.sun.r;
+  const C = POS.sun.p;
+  const g = new THREE.Group();
+  g.visible = false;
+  scene.add(g);
+
+  /* trozos de la superficie */
+  const N = 240;
+  const chunks = new THREE.InstancedMesh(
+    new THREE.IcosahedronGeometry(1, 0),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true }),
+    N
+  );
+  chunks.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+  const cd = [];
+  for (let i = 0; i < N; i++) {
+    const d = new THREE.Vector3().randomDirection();
+    cd.push({
+      d,
+      v: 0.6 + Math.random() * 1.6,
+      s: R * (0.02 + Math.pow(Math.random(), 2) * 0.07),
+      ax: new THREE.Vector3().randomDirection(),
+      sp: (Math.random() - 0.5) * 4,
+      k: Math.random(),
+      away: 1,
+    });
+  }
+  g.add(chunks);
+
+  /* gas incandescente */
+  const P = 3200;
+  const pPos = new Float32Array(P * 3);
+  const pDir = [];
+  const pSpd = new Float32Array(P);
+  for (let i = 0; i < P; i++) {
+    pDir.push(new THREE.Vector3().randomDirection());
+    pSpd[i] = Math.random() < 0.7 ? 0.8 + Math.random() * 0.35 : 0.25 + Math.random() * 0.6; /* casi todo en una cáscara */
+  }
+  const pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+  const pMat = new THREE.PointsMaterial({
+    map: SOFT, size: 1.6, color: 0xffc27a, transparent: true, opacity: 0,
+    depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true,
+  });
+  const gas = new THREE.Points(pGeo, pMat);
+  gas.position.copy(C);
+  gas.frustumCulled = false;
+  g.add(gas);
+
+  /* ondas expansivas */
+  const ringTex = glowTexture([[0, "rgba(255,255,255,0)"], [0.78, "rgba(255,255,255,0)"], [0.9, "rgba(255,255,255,1)"], [1, "rgba(255,255,255,0)"]]);
+  const mkWave = (color) => {
+    const w = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTex, color, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    w.position.copy(C);
+    g.add(w);
+    return w;
+  };
+  const wave1 = mkWave(0xffe9c4);
+  const wave2 = mkWave(0x7cc8ff);
+
+  /* destello, nebulosa remanente y enana blanca */
+  const burst = glow(0xffffff, 1, 0);
+  const nebA = glow(0xff4a2a, 1, 0);
+  const nebB = glow(0xb23cff, 1, 0);
+  const dwarf = glow(0xdff3ff, 1, 0);
+  [burst, nebA, nebB, dwarf].forEach((s) => { s.position.copy(C); g.add(s); });
+
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const sc = new THREE.Vector3();
+  const pos = new THREE.Vector3();
+  const col = new THREE.Color();
+  const HOT = new THREE.Color(0xfff1c8);
+  const MID = new THREE.Color(0xff7a2a);
+  const COLD = new THREE.Color(0x3a0d08);
+
+  const T0 = 2.2; /* segundos hasta la detonación */
+  let start = -1;
+
+  function reset() {
+    start = -1;
+    g.visible = false;
+    sun.visible = true;
+    sunCore.visible = false;
+    sunMat.uniforms.uCrack.value = 0;
+    sunMat.uniforms.uHeat.value = 0;
+    sunMat.uniforms.uFade.value = 1;
+    sunMat.depthWrite = true;
+    sunCore.material.depthWrite = true;
+    sun.scale.setScalar(R);
+    sunGlowA.material.opacity = 0.9;
+    sunGlowB.material.opacity = 0.45;
+    sunGlowB.scale.setScalar(R * 6.5);
+    sunLight.intensity = 2.6;
+  }
+
+  const state = { flash: 0, dive: 0 };
+  /* p: progreso del viaje. Empieza al llegar al Sol y se reinicia al alejarse */
+  function update(now, p) {
+    state.flash = 0;
+    state.dive = 0;
+    if (start >= 0 && p < 0.94) reset();
+    if (start < 0) {
+      if (p < 0.966) return state;
+      start = now;
+      g.visible = true;
+      /* los pedazos que irían hacia la cámara salen más despacio */
+      const toCam = camera.position.clone().sub(C).normalize();
+      for (const c of cd) c.away = 1 - 0.75 * Math.max(0, c.d.dot(toCam));
+    }
+    const t = now - start;
+    state.dive = smooth(t, 0, 1.1); /* el cohete se hunde en el Sol */
+    const e = t - T0; /* tiempo desde la detonación */
+
+    /* 1. el Sol se calienta, se contrae y se agrieta */
+    const pre = smooth(t, 0.8, T0);
+    const crack = e < 0 ? pre * 0.16 : 0.16 + smooth(e, 0, 1.1) * 1.05;
+    sunMat.uniforms.uCrack.value = crack;
+    sunMat.uniforms.uHeat.value = pre;
+    const shake = e < 0 ? Math.sin(t * 38) * 0.012 * pre : 0;
+    sun.scale.setScalar(R * (1 - pre * 0.07 + shake + smooth(e, 0, 1.5) * 0.25));
+    sunMat.uniforms.uFade.value = 1 - smooth(e, 0.6, 1.6);
+    sun.visible = sunMat.uniforms.uFade.value > 0.01;
+    sunCore.visible = sun.visible && crack > 0.05;
+    sunCore.material.opacity = e < 0 ? 1 : 1 - smooth(e, 0, 0.45);
+    sunCore.scale.setScalar(R * 0.92 * (1 - smooth(e, 0, 1.2) * 0.6));
+    sunGlowA.material.opacity = 0.9 * (1 + pre * 0.4) * (1 - smooth(e, 0.3, 1.8));
+    sunGlowB.material.opacity = 0.45 * (1 - smooth(e, 1, 3));
+    sunGlowB.scale.setScalar(R * (6.5 + smooth(e, 0, 3) * 6));
+
+    if (e < 0) {
+      sunLight.intensity = 2.6 + pre * 1.5;
+      return state;
+    }
+
+    /* 2. detonación (el Sol ya no tapa el gas que tiene detrás) */
+    sunMat.depthWrite = false;
+    sunCore.material.depthWrite = false;
+    const out = 1 - Math.exp(-e * 0.9); /* expansión rápida que se frena */
+    burst.material.opacity = Math.max(0, 1 - e / 0.9);
+    burst.scale.setScalar(R * (3 + e * 7));
+    sunLight.intensity = 2.6 + Math.max(0, 6 * (1 - e / 1.2)) - smooth(e, 1, 4) * 1.9;
+
+    wave1.material.opacity = 0.9 * (1 - smooth(e, 0, 2.6));
+    wave1.scale.setScalar(R * (2 + e * 6));
+    const e2 = e - 0.35;
+    wave2.material.opacity = e2 > 0 ? 0.55 * (1 - smooth(e2, 0, 3.2)) : 0;
+    wave2.scale.setScalar(R * (2 + Math.max(0, e2) * 4));
+
+    /* 3. los pedazos salen disparados y se enfrían */
+    for (let i = 0; i < N; i++) {
+      const c = cd[i];
+      const dist = R * (1 + out * c.v * 2.4 * c.away);
+      pos.copy(c.d).multiplyScalar(dist).add(C);
+      q.setFromAxisAngle(c.ax, e * c.sp);
+      const life = 1 - smooth(e, 2.5 + c.k * 2, 6 + c.k * 3);
+      sc.setScalar(c.s * (0.3 + 0.7 * life));
+      chunks.setMatrixAt(i, m4.compose(pos, q, sc));
+      const heat = Math.exp(-e * (0.5 + c.k * 0.6));
+      col.copy(COLD).lerp(MID, Math.min(1, heat * 1.4)).lerp(HOT, Math.max(0, heat * 1.6 - 1) * 0.6);
+      col.multiplyScalar(0.25 + 0.75 * life);
+      chunks.setColorAt(i, col);
+    }
+    chunks.instanceMatrix.needsUpdate = true;
+    chunks.instanceColor.needsUpdate = true;
+
+    /* 4. nube de gas */
+    for (let i = 0; i < P; i++) {
+      const d = pDir[i];
+      const r = R * (0.9 + out * pSpd[i] * 1.5);
+      pPos[i * 3] = d.x * r;
+      pPos[i * 3 + 1] = d.y * r;
+      pPos[i * 3 + 2] = d.z * r;
+    }
+    pGeo.attributes.position.needsUpdate = true;
+    pMat.opacity = Math.min(1, e * 4) * (0.7 - smooth(e, 1, 6) * 0.42);
+    pMat.color.copy(HOT).lerp(MID, smooth(e, 0, 1.8)).lerp(new THREE.Color(0xc8325a), smooth(e, 2, 6) * 0.7);
+    pMat.size = 1.3 + out * 0.7;
+
+    /* 5. queda una nebulosa con una enana blanca en el centro */
+    nebA.material.opacity = 0.32 * smooth(e, 0.8, 3.5);
+    nebA.scale.setScalar(R * (3 + out * 3.5));
+    nebB.material.opacity = 0.2 * smooth(e, 1.5, 5);
+    nebB.scale.setScalar(R * (2.5 + out * 3));
+    dwarf.material.opacity = smooth(e, 1.2, 3);
+    dwarf.scale.setScalar(R * (0.7 + Math.sin(now * 3) * 0.04));
+
+    state.flash = Math.max(0, 1 - e / 0.7);
+    return state;
+  }
+
+  return { update, reset };
+})();
 
 /* --- Asteroides alrededor del planeta de proyectos y en el cinturón --- */
 const rockGeo = new THREE.DodecahedronGeometry(1, 0);
@@ -1207,6 +1446,9 @@ function frame() {
   camera.lookAt(camTgt);
   sky.position.copy(camera.position);
 
+  /* llegada al Sol: explosión (va por tiempo, no por scroll) */
+  const nv = REDUCED ? { flash: 0, dive: 0 } : nova.update(t, p);
+
   /* cohete */
   rocketAt(p, rPos);
   rocketAt(Math.min(p + 0.004, 1), rNext);
@@ -1217,7 +1459,8 @@ function frame() {
   if (p < 0.07) rocket.position.y += Math.sin(t * 1.6) * 0.06;
   rocket.quaternion.copy(qUp);
   rocketBody.rotation.y += dt * (0.25 + vel * 4);
-  const end = smooth(p, 0.975, 0.995);
+  if (nv.dive > 0) rocket.position.lerp(POS.sun.p, nv.dive * nv.dive * 0.85);
+  const end = Math.max(smooth(p, 0.975, 0.995), nv.dive);
   rocket.scale.setScalar(Math.max(0.001, 1 - end));
   rocket.visible = end < 0.999;
 
@@ -1232,9 +1475,9 @@ function frame() {
   if (!REDUCED && rocket.visible) emit(Math.round(thrust * 7 * flick), thrust);
   updateExhaust(dt);
 
-  /* final: el cohete se funde con el Sol */
+  /* final: el cohete choca con el Sol y el Sol explota */
   const blast = smooth(p, 0.97, 0.99) * (1 - smooth(p, 0.993, 1.0) * 0.6);
-  flash.style.opacity = (blast * 0.45).toFixed(3);
+  flash.style.opacity = Math.max(blast * 0.45, nv.flash * 0.9).toFixed(3);
   sunGlowA.scale.setScalar(POS.sun.r * (3.4 + blast * 1.6 + Math.sin(t * 2) * 0.08));
 
   /* rotaciones y animaciones */
