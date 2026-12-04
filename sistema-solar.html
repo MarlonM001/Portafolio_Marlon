@@ -24,12 +24,56 @@
 </head>
 <body>
 
-<!-- Pantalla de carga -->
-<div id="loader" class="loader" role="status" aria-live="polite">
-    <div class="loader-ring"><span></span></div>
-    <p class="loader-title">Preparando el despegue</p>
-    <p class="loader-pct"><span id="loader-pct">0</span>%</p>
-</div>
+<!-- Llegada desde el hiperespacio (sirve también de pantalla de carga) -->
+<canvas id="loader" class="loader" aria-hidden="true"></canvas>
+<script>
+(function () {
+  var c = document.getElementById("loader"), x = c.getContext("2d");
+  var W, H, cx, cy, stars = [], t0 = performance.now(), endAt = 0, running = true;
+  var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function size() {
+    W = c.width = innerWidth; H = c.height = innerHeight; cx = W / 2; cy = H / 2;
+  }
+  function seed(s) {
+    s.x = (Math.random() - 0.5) * W * 2; s.y = (Math.random() - 0.5) * H * 2;
+    s.z = Math.random() * W; s.pz = s.z;
+  }
+  size();
+  for (var i = 0; i < 700; i++) { var s = {}; seed(s); stars.push(s); }
+  addEventListener("resize", size);
+  function frame(now) {
+    if (!running) return;
+    var el = now - t0;
+    var slow = endAt ? Math.min((now - endAt) / 900, 1) : 0;
+    var speed = reduced ? 0 : (60 + Math.sin(el / 900) * 10) * (1 - slow * 0.9);
+    x.fillStyle = "rgba(2,4,12,0.55)";
+    x.fillRect(0, 0, W, H);
+    x.lineCap = "round";
+    for (var i = 0; i < stars.length; i++) {
+      var s = stars[i];
+      s.pz = s.z; s.z -= speed;
+      if (s.z < 1) { seed(s); s.z = s.pz = W; }
+      var k = W / 2, sx = cx + s.x / s.z * k, sy = cy + s.y / s.z * k;
+      var px = cx + s.x / s.pz * k, py = cy + s.y / s.pz * k;
+      var a = Math.min(1, (1 - s.z / W) * 1.6);
+      x.strokeStyle = "rgba(225,240,255," + a + ")";
+      x.lineWidth = Math.max(0.5, (1 - s.z / W) * 3);
+      x.beginPath(); x.moveTo(px, py); x.lineTo(sx + 0.01, sy); x.stroke();
+    }
+    /* destello blanco con el que termina el salto en la portada */
+    var flash = 1 - el / 450;
+    if (flash > 0) { x.fillStyle = "rgba(235,245,255," + flash + ")"; x.fillRect(0, 0, W, H); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  window.__endWarp = function () {
+    if (endAt) return;
+    endAt = performance.now();
+    c.classList.add("done");
+    setTimeout(function () { running = false; }, 1200);
+  };
+})();
+</script>
 
 <!-- Escena 3D (fija detrás del contenido) -->
 <canvas id="universe" aria-hidden="true"></canvas>

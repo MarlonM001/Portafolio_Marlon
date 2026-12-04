@@ -1313,10 +1313,7 @@ window.addEventListener("resize", resize);
 /* ============================================================
    14. INICIO
    ============================================================ */
-const loader = $("#loader");
-const pct = $("#loader-pct");
 let started = false;
-manager.onProgress = (_u, loaded, total) => (pct.textContent = Math.round((loaded / total) * 100));
 
 async function start() {
   if (started) return;
@@ -1331,7 +1328,7 @@ async function start() {
     : Promise.resolve();
   await Promise.race([fontsReady, new Promise((r) => setTimeout(r, 2500))]);
   buildCards();
-  loader.classList.add("done");
+  if (window.__endWarp) window.__endWarp();
 
   const key = decodeURIComponent(location.hash.slice(1));
   const id = HASH_ALIAS[key] || key;
