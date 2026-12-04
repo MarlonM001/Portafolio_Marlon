@@ -2,6 +2,7 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
+    <style>html,body{background:#02040c}</style>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Universo — Marlon Monsalve, Desarrollador Full-Stack</title>
     <meta name="description" content="Viaja en cohete por el universo de Marlon Monsalve: sobre mí, experiencia, estudios, habilidades, proyectos y contacto.">
@@ -65,11 +66,8 @@
       x.lineWidth = Math.max(0.5, (1 - s.z / W) * (3 + b * 2));
       x.beginPath(); x.moveTo(px, py); x.lineTo(sx + 0.01, sy); x.stroke();
     }
-    /* destello con el que llega desde la portada */
-    var inFlash = 1 - el / 450;
-    /* relámpago final que inicia el vuelo */
-    var outFlash = b > 0.75 ? (b - 0.75) / 0.25 : 0;
-    var f = Math.max(inFlash, outFlash);
+    /* único relámpago: al final, cuando inicia el vuelo */
+    var f = b > 0.75 ? (b - 0.75) / 0.25 : 0;
     if (f > 0) { x.fillStyle = "rgba(235,245,255," + f + ")"; x.fillRect(0, 0, W, H); }
     if (b >= 1 && !flashed) {
       flashed = true;

@@ -771,10 +771,6 @@ function hyperjump(href) {
       wx.lineTo(sx, sy);
       wx.stroke();
     }
-    if (t > 0.82) {
-      wx.fillStyle = `rgba(235,245,255,${(t - 0.82) / 0.18})`;
-      wx.fillRect(0, 0, W, H);
-    }
     if (t < 1) requestAnimationFrame(frameWarp);
     else if (!done) {
       done = true;
