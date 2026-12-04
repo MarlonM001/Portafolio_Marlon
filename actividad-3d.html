@@ -123,6 +123,14 @@
         .tip b{ font-family: var(--display); color: var(--accent); }
         .tip small{ display: block; color: var(--ink-3); font-family: var(--mono); font-size: 10.5px; margin-top: 2px; }
 
+        /* Modo captura (?captura=1): solo la escena, para generar la animación del README */
+        body.capture .top, body.capture .panel, body.capture .tools, body.capture .hint, body.capture .tip{ display: none !important; }
+        .cap{ position: fixed; z-index: 5; left: 28px; bottom: 22px; pointer-events: none; }
+        .cap-user{ font-family: var(--mono); font-size: 13px; letter-spacing: 3px; color: var(--accent); }
+        .cap-total{ font-size: 18px; color: var(--ink-2); margin-top: 4px; }
+        .cap-total b{ font-family: var(--display); font-size: 34px; color: var(--ink); margin-right: 6px; }
+        .cap-range{ font-family: var(--mono); font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+
         @media (max-width: 720px){
             .panel{ top: auto; bottom: 84px; left: 12px; right: 12px; width: auto; padding: 16px; }
             h1{ font-size: 20px; }
@@ -175,6 +183,11 @@
 
 <p class="hint" id="hint">Arrastra para girar · rueda para acercar · clic derecho para mover</p>
 <div class="tip" id="tip" role="status"></div>
+<div class="cap" id="cap" hidden>
+    <p class="cap-user">GITHUB · MARLONM001</p>
+    <p class="cap-total"><b id="cap-total">—</b> contribuciones</p>
+    <p class="cap-range" id="cap-range"></p>
+</div>
 
 <script type="module">
 import * as THREE from "three";
@@ -182,7 +195,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 
 const USER = "MarlonM001";
 const API = (y) => `https://github-contributions-api.jogruber.de/v4/${USER}?y=${y}`;
-const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const CAPTURE = new URLSearchParams(location.search).has("captura");
+const REDUCED = CAPTURE || matchMedia("(prefers-reduced-motion: reduce)").matches;
+if (CAPTURE) { document.body.classList.add("capture"); document.getElementById("cap").hidden = false; }
 
 /* Copia de respaldo (3 dic 2026) por si la API no responde */
 const SNAPSHOT = "2026-02-11:3,2026-05-03:21,2026-05-04:5,2026-05-20:7,2026-05-21:4,2026-06-09:3,2026-06-10:2,2026-06-22:1,2026-06-25:2,2026-07-17:2,2026-07-18:1,2026-07-19:3,2026-07-20:4,2026-07-27:8,2026-08-27:7,2026-09-11:9,2026-09-14:2,2026-09-15:17,2026-09-16:1,2026-11-10:4,2026-11-13:2,2026-11-27:7,2026-12-03:2";
@@ -203,7 +218,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x04050c, innerWidth < 720 ? 0.005 : 0.009);
+scene.fog = new THREE.FogExp2(0x04050c, CAPTURE ? 0.004 : innerWidth < 720 ? 0.005 : 0.009);
 const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 500);
 
 const controls = new OrbitControls(camera, canvas);
@@ -213,6 +228,15 @@ controls.minDistance = 14;
 controls.maxDistance = 140;
 controls.maxPolarAngle = Math.PI * 0.49;
 controls.autoRotate = !REDUCED;
+/* Usado por la GitHub Action que graba la animación del README */
+window.__setAngle = (a) => {
+  const R = 47, H = 25;
+  camera.position.set(Math.cos(a) * R, H, Math.sin(a) * R);
+  controls.target.set(0, 2, 0);
+  camera.lookAt(0, 2, 0);
+  controls.update();
+  renderer.render(scene, camera);
+};
 controls.autoRotateSpeed = 0.6;
 
 const HOME = { pos: new THREE.Vector3(-40, 34, 58), target: new THREE.Vector3(4, 0, 0) };
@@ -360,7 +384,7 @@ function build(data) {
     s.scale.setScalar(2.4);
     s.position.set(d.x, d.h + 0.3, d.z);
     s.userData.day = d;
-    s.material.opacity = 0;
+    s.material.opacity = REDUCED ? 0.9 : 0;
     city.add(s);
     glowTops.push(s);
   });
@@ -387,6 +411,13 @@ function build(data) {
 
   growStart = performance.now();
   stats(data);
+  if (CAPTURE) {
+    const total = data.reduce((a, d) => a + d.count, 0);
+    const f = new Intl.DateTimeFormat("es-CO", { month: "short", year: "numeric", timeZone: "UTC" });
+    $("#cap-total").textContent = total.toLocaleString("es-CO");
+    $("#cap-range").textContent = `${f.format(new Date(data[0].date + "T00:00:00Z"))} – ${f.format(new Date(data[data.length - 1].date + "T00:00:00Z"))}`;
+    requestAnimationFrame(() => requestAnimationFrame(() => (window.__ready = true)));
+  }
 }
 
 /* Animación de crecimiento al cargar */
