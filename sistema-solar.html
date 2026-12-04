@@ -29,7 +29,10 @@
 <script>
 (function () {
   var c = document.getElementById("loader"), x = c.getContext("2d");
-  var W, H, cx, cy, stars = [], t0 = performance.now(), endAt = 0, running = true;
+  var W, H, cx, cy, stars = [], t0 = performance.now(), running = true;
+  var MIN = 3200;        /* tiempo mínimo de viaje (ms) */
+  var BOOST = 900;       /* aceleración final antes del destello */
+  var ready = false, boostAt = 0, flashed = false;
   var reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   function size() {
     W = c.width = innerWidth; H = c.height = innerHeight; cx = W / 2; cy = H / 2;
@@ -39,14 +42,16 @@
     s.z = Math.random() * W; s.pz = s.z;
   }
   size();
-  for (var i = 0; i < 700; i++) { var s = {}; seed(s); stars.push(s); }
+  for (var i = 0; i < 800; i++) { var s = {}; seed(s); stars.push(s); }
   addEventListener("resize", size);
-  function frame(now) {
+  function frame() {
     if (!running) return;
+    var now = performance.now();
     var el = now - t0;
-    var slow = endAt ? Math.min((now - endAt) / 900, 1) : 0;
-    var speed = reduced ? 0 : (60 + Math.sin(el / 900) * 10) * (1 - slow * 0.9);
-    x.fillStyle = "rgba(2,4,12,0.55)";
+    if (ready && !boostAt && el > MIN) boostAt = now;
+    var b = boostAt ? Math.min((now - boostAt) / BOOST, 1) : 0;
+    var speed = reduced ? 0 : 55 + Math.sin(el / 700) * 8 + Math.pow(b, 2.2) * 110;
+    x.fillStyle = "rgba(2,4,12," + (0.5 + b * 0.25) + ")";
     x.fillRect(0, 0, W, H);
     x.lineCap = "round";
     for (var i = 0; i < stars.length; i++) {
@@ -56,22 +61,25 @@
       var k = W / 2, sx = cx + s.x / s.z * k, sy = cy + s.y / s.z * k;
       var px = cx + s.x / s.pz * k, py = cy + s.y / s.pz * k;
       var a = Math.min(1, (1 - s.z / W) * 1.6);
-      x.strokeStyle = "rgba(225,240,255," + a + ")";
-      x.lineWidth = Math.max(0.5, (1 - s.z / W) * 3);
+      x.strokeStyle = "rgba(" + (200 + b * 55) + "," + (225 + b * 30) + ",255," + a + ")";
+      x.lineWidth = Math.max(0.5, (1 - s.z / W) * (3 + b * 2));
       x.beginPath(); x.moveTo(px, py); x.lineTo(sx + 0.01, sy); x.stroke();
     }
-    /* destello blanco con el que termina el salto en la portada */
-    var flash = 1 - el / 450;
-    if (flash > 0) { x.fillStyle = "rgba(235,245,255," + flash + ")"; x.fillRect(0, 0, W, H); }
+    /* destello con el que llega desde la portada */
+    var inFlash = 1 - el / 450;
+    /* relámpago final que inicia el vuelo */
+    var outFlash = b > 0.75 ? (b - 0.75) / 0.25 : 0;
+    var f = Math.max(inFlash, outFlash);
+    if (f > 0) { x.fillStyle = "rgba(235,245,255," + f + ")"; x.fillRect(0, 0, W, H); }
+    if (b >= 1 && !flashed) {
+      flashed = true;
+      c.classList.add("done");
+      setTimeout(function () { running = false; }, 1400);
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
-  window.__endWarp = function () {
-    if (endAt) return;
-    endAt = performance.now();
-    c.classList.add("done");
-    setTimeout(function () { running = false; }, 1200);
-  };
+  window.__endWarp = function () { ready = true; };
 })();
 </script>
 

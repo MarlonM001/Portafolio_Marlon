@@ -75,7 +75,7 @@ a{ color: inherit; }
     z-index: 100;
     background: #02040c;
     pointer-events: none;
-    transition: opacity 1s ease .25s, visibility 1s ease .25s;
+    transition: opacity 1.1s ease .12s, visibility 1.1s ease .12s;
 }
 
 .loader.done{ opacity: 0; visibility: hidden; }
